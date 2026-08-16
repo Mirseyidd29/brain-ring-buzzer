@@ -39,6 +39,7 @@ MODES = ("manual", "random", "slow")
 DELAYS = {"random": (0.4, 1.5), "slow": (4.0, 5.0)}
 
 ROUND_LIMIT_MS = 20000   # answering time, counted from the gong
+RETRY_SECONDS = 2        # how often to look for the board when not connected
 
 MAX_NAME, MAX_TITLE = 24, 60
 
@@ -124,16 +125,19 @@ class Board:
     def status(self):
         return {"type": "conn", "connected": self.ser is not None, "port": self.port}
 
-    def connect(self, port):
+    def connect(self, port, quiet=False):
+        """quiet=True for background retries, so they don't spam the screen."""
         if port not in [p.device for p in available_ports()]:
-            self.broadcast({"type": "error", "message": f"{port} tapilmadi"})
+            if not quiet:
+                self.broadcast({"type": "error", "message": f"{port} tapilmadi"})
             return False
         self.disconnect()
         try:
             self.ser = serial.Serial(port, BAUD, timeout=0.2)
         except serial.SerialException as e:
             self.ser = None
-            self.broadcast({"type": "error", "message": str(e)})
+            if not quiet:
+                self.broadcast({"type": "error", "message": str(e)})
             return False
         self.port = port
         threading.Thread(target=self._read_loop, args=(self.ser,), daemon=True).start()
@@ -161,8 +165,18 @@ class Board:
             self.disconnect()
             return False
 
+    def autoconnect_loop(self):
+        """Keep looking for the board: the port can be busy at startup (a stale
+        server, an open Serial Monitor) or the cable can be unplugged mid-game.
+        Without this, one failed attempt left the panel dead until a restart."""
+        while True:
+            time.sleep(RETRY_SECONDS)
+            if not self.ser:
+                port = guess_port()
+                if port:
+                    self.connect(port, quiet=True)
+
     def _read_loop(self, ser):
-        # ponytail: no auto-reconnect. Add one if the cable works loose often.
         while self.ser is ser:
             try:
                 raw = ser.readline()
@@ -562,6 +576,7 @@ def main():
     port = guess_port()
     if port:
         board.connect(port)
+    threading.Thread(target=board.autoconnect_loop, daemon=True).start()
     server = ThreadingHTTPServer((BIND, HTTP_PORT), Handler)
     server.daemon_threads = True
     local = f"http://127.0.0.1:{HTTP_PORT}/"
