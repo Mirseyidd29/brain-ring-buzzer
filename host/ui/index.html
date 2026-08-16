@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breyn Ring</title>
+<link rel="icon" href="/logo.png">
+<style>
+:root{
+  --ink:#08090a;
+  --edge:#23282e;
+  --chrome:#dfe4e9;
+  --mute:#79828b;
+  --amber:#ff911f;
+  --t1:#22d33a;   /* Komanda 1 - green button */
+  --t2:#e3162a;   /* Komanda 2 - red button */
+
+  --display:"Bahnschrift","Arial Narrow",Impact,sans-serif;
+  --ui:"Segoe UI",system-ui,sans-serif;
+  --data:Consolas,"Cascadia Mono",monospace;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+
+body{
+  height:100vh;
+  display:flex;
+  flex-direction:column;
+  background:var(--ink);
+  color:var(--chrome);
+  font-family:var(--ui);
+  overflow:hidden;
+}
+
+/* halftone dot field, lifted from the logo's background */
+body::before{
+  content:"";
+  position:fixed;inset:0;
+  background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);
+  background-size:5px 5px;
+  pointer-events:none;z-index:0;
+}
+
+/* ---------------- top bar ---------------- */
+
+.bar{
+  position:relative;z-index:3;
+  display:flex;align-items:center;gap:14px;
+  padding:9px 16px;
+  border-bottom:1px solid var(--edge);
+  background:linear-gradient(#101317,#0a0c0e);
+}
+.bar__logo{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none}
+.bar__wordmark{
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:18px;letter-spacing:.16em;text-transform:uppercase;flex:none;
+}
+.bar__title{
+  flex:1;text-align:center;
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:clamp(15px,2vw,22px);letter-spacing:.1em;
+  color:var(--chrome);
+  background:none;border:1px solid transparent;border-radius:5px;
+  padding:4px 10px;min-width:0;
+}
+.bar__title:hover{border-color:var(--edge)}
+.bar__title:focus{outline:none;border-color:#3d454e;background:#12161a}
+
+.bar__tools{display:flex;align-items:center;gap:7px;flex:none}
+.icon{
+  display:grid;place-items:center;
+  width:34px;height:34px;font-size:15px;
+  color:var(--chrome);background:#171b20;
+  border:1px solid var(--edge);border-radius:6px;cursor:pointer;
+}
+.icon:hover{border-color:#3d454e;background:#1e242a}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+.dot[data-on="1"]{background:var(--t1);box-shadow:0 0 9px var(--t1)}
+
+/* ---------------- stage ---------------- */
+
+.stage{
+  position:relative;z-index:1;
+  flex:1;display:flex;gap:14px;
+  padding:14px;min-height:0;
+}
+
+.panel{
+  position:relative;
+  flex:1 1 0;min-width:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;
+  border-radius:20px;
+  border:1px solid var(--edge);
+  background:linear-gradient(155deg,color-mix(in srgb,var(--team) 26%,#0b0d0f),#0b0d0f 72%);
+  filter:saturate(.6);
+  opacity:.86;
+  overflow:hidden;
+  transition:flex-grow .55s cubic-bezier(.2,.8,.2,1),filter .35s ease,
+             opacity .35s ease,box-shadow .35s ease,border-color .35s ease;
+}
+.panel--1{--team:var(--t1)}
+.panel--2{--team:var(--t2)}
+
+.panel__name{
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:clamp(16px,2.2vw,26px);letter-spacing:.2em;text-transform:uppercase;
+  color:#fff;opacity:.85;
+  text-align:center;padding:0 12px;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.panel__score{
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:clamp(64px,17vh,190px);
+  line-height:1;
+  color:var(--team);
+  text-shadow:0 0 46px color-mix(in srgb,var(--team) 55%,transparent);
+  transition:font-size .45s cubic-bezier(.2,.8,.2,1);
+}
+.panel__score.is-pop{animation:pop .32s cubic-bezier(.2,.9,.2,1)}
+@keyframes pop{40%{transform:scale(1.16)}100%{transform:scale(1)}}
+
+.panel__reaction{
+  font-family:var(--data);font-size:clamp(13px,1.5vw,18px);letter-spacing:.1em;
+  color:color-mix(in srgb,var(--team) 65%,#fff);
+  opacity:0;transition:opacity .3s ease;
+}
+.panel__reaction.is-on{opacity:.95}
+
+/* centre clock - the ring the whole game turns on */
+.clock{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  z-index:2;pointer-events:none;
+  width:min(23vh,168px);aspect-ratio:1;border-radius:50%;
+  display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 38%,#171b20,#08090a 72%);
+  border:3px solid #3a424b;
+  box-shadow:0 0 0 7px rgba(8,9,10,.9),0 16px 44px rgba(0,0,0,.65);
+  transition:border-color .3s ease,box-shadow .3s ease,
+             top .5s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.2,.8,.2,1);
+}
+/* one flex row, centred as a unit - baseline-aligning the two spans
+   directly against the circle is what pushed the digits off-centre */
+.clock__val{display:flex;align-items:baseline;line-height:1}
+.clock__num{
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:clamp(38px,9vh,72px);line-height:1;color:var(--chrome);
+}
+.clock__dec{
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:clamp(18px,4vh,32px);line-height:1;color:var(--mute);
+}
+
+/* when a team buzzes in, the winning panel expands - get the clock out of
+   the way of the score, then bring it back on continue */
+.stage[data-state="win1"] .clock,
+.stage[data-state="win2"] .clock{
+  top:calc(100% - 62px);
+  transform:translate(-50%,-50%) scale(.58);
+}
+.stage[data-state="timeout"] .clock{border-color:var(--t2);box-shadow:0 0 0 7px rgba(8,9,10,.9),0 0 60px -6px var(--t2)}
+.stage[data-state="timeout"] .clock__num{color:var(--t2)}
+
+.panel__tag{
+  margin-top:6px;
+  font-family:var(--data);font-size:11px;letter-spacing:.2em;text-transform:uppercase;
+  color:transparent;border:1px solid transparent;border-radius:4px;padding:3px 9px;
+  transition:color .3s ease,border-color .3s ease;
+}
+
+/* Nothing on screen changes when the round opens: any lighting up would reach
+   the players a frame before the gong reaches their ears, and that is a head
+   start. The gong is the only signal - glow belongs to the buzz alone. */
+
+/* winner floods the stage */
+.stage[data-state="win1"] .panel--1,
+.stage[data-state="win2"] .panel--2{
+  flex-grow:7;filter:saturate(1);opacity:1;
+  border-color:#fff;
+  box-shadow:0 0 120px -20px var(--team);
+}
+.stage[data-state="win1"] .panel--1 .panel__score,
+.stage[data-state="win2"] .panel--2 .panel__score{
+  font-size:clamp(90px,26vh,300px);color:#fff;
+  text-shadow:0 0 70px var(--team);
+}
+.stage[data-state="win1"] .panel--1 .panel__tag,
+.stage[data-state="win2"] .panel--2 .panel__tag{color:#fff;border-color:rgba(255,255,255,.5)}
+.stage[data-state="win1"] .panel--2,
+.stage[data-state="win2"] .panel--1{flex-grow:1}
+
+/* false start */
+.stage[data-state="false1"] .panel--1,
+.stage[data-state="false2"] .panel--2{
+  filter:saturate(1);opacity:1;border-color:var(--amber);
+  box-shadow:0 0 60px -18px var(--amber);
+  background:repeating-linear-gradient(135deg,rgba(255,145,31,.16) 0 24px,rgba(11,13,15,.9) 24px 48px);
+}
+
+/* a locked team stays dark, even once the round opens */
+.panel.is-locked{
+  filter:saturate(.15)!important;opacity:.5!important;
+  border-color:#33383e!important;box-shadow:none!important;animation:none!important;
+}
+.panel.is-locked .panel__score{color:#4d545b!important;text-shadow:none!important}
+.panel.is-locked .panel__tag{color:var(--amber);border-color:rgba(255,145,31,.5)}
+
+/* ---------------- state band ---------------- */
+
+.band{
+  position:relative;z-index:2;
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  padding:9px 16px;
+  border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);
+  background:#0a0c0e;
+}
+.band__text{
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:clamp(16px,2.4vw,26px);letter-spacing:.3em;text-transform:uppercase;
+  padding-left:.3em;
+}
+.band__sub{font-family:var(--data);font-size:11px;letter-spacing:.14em;color:var(--mute);text-transform:uppercase}
+.stage[data-state="false1"] ~ .band .band__text,
+.stage[data-state="false2"] ~ .band .band__text{color:var(--amber)}
+.stage[data-state="win1"] ~ .band .band__text{color:var(--t1)}
+.stage[data-state="win2"] ~ .band .band__text{color:var(--t2)}
+
+/* ---------------- controls ---------------- */
+
+.controls{
+  position:relative;z-index:2;
+  display:flex;flex-direction:column;gap:9px;
+  padding:12px 16px;
+  border-top:1px solid var(--edge);
+  background:linear-gradient(#0a0c0e,#101317);
+}
+.row{display:flex;gap:9px;align-items:stretch;flex-wrap:wrap}
+
+.btn{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:15px 20px;
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:17px;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--chrome);background:#171b20;
+  border:1px solid var(--edge);border-radius:8px;cursor:pointer;
+  transition:background .18s ease,border-color .18s ease,transform .06s ease;
+}
+.btn:hover{background:#1e242a;border-color:#3d454e}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible{outline:2px solid var(--chrome);outline-offset:3px}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.btn--go{flex:2;color:#fff;background:linear-gradient(#1c2228,#12161a);border-color:#3d454e}
+.btn--go:hover{border-color:var(--chrome)}
+.btn--flat{flex:1}
+
+.group{
+  display:flex;align-items:center;gap:8px;
+  padding:0 12px;
+  border:1px solid var(--edge);border-radius:8px;background:#101317;
+}
+.group__label{font-family:var(--data);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.seg{display:flex;gap:4px}
+.seg__btn{
+  width:36px;padding:8px 0;
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;font-size:15px;
+  color:var(--mute);background:#171b20;
+  border:1px solid var(--edge);border-radius:6px;cursor:pointer;
+}
+.seg__btn.is-on{color:#0a0c0e;background:var(--chrome);border-color:var(--chrome)}
+.seg__btn:focus-visible{outline:2px solid var(--chrome);outline-offset:2px}
+
+.award{
+  flex:1;display:flex;align-items:center;gap:6px;
+  padding:9px 10px 9px 14px;
+  border:1px solid color-mix(in srgb,var(--team) 45%,var(--edge));
+  border-radius:8px;
+  background:linear-gradient(155deg,color-mix(in srgb,var(--team) 20%,#0b0d0f),#0b0d0f);
+  cursor:pointer;color:#fff;
+  transition:border-color .18s ease,background .18s ease,transform .06s ease;
+}
+.award--1{--team:var(--t1)}
+.award--2{--team:var(--t2)}
+.award:hover{border-color:var(--team);background:linear-gradient(155deg,color-mix(in srgb,var(--team) 34%,#0b0d0f),#0b0d0f)}
+.award:active{transform:translateY(1px)}
+.award:focus-visible{outline:2px solid var(--team);outline-offset:2px}
+.award__name{
+  flex:1;text-align:left;
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:15px;letter-spacing:.14em;text-transform:uppercase;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.award__plus{font-family:var(--data);font-size:14px;color:var(--team)}
+.undo{
+  width:34px;flex:none;
+  font-family:var(--data);font-size:15px;color:var(--mute);
+  background:#171b20;border:1px solid var(--edge);border-radius:8px;cursor:pointer;
+}
+.undo:hover{color:var(--chrome);border-color:#3d454e}
+
+/* ---------------- dialogs ---------------- */
+
+dialog{
+  border:1px solid var(--edge);border-radius:14px;
+  background:#101317;color:var(--chrome);
+  padding:22px;width:min(420px,92vw);
+  font-family:var(--ui);
+}
+dialog::backdrop{background:rgba(4,5,6,.8)}
+dialog h2{
+  font-family:var(--display);font-stretch:87.5%;font-weight:600;
+  font-size:19px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:16px;
+}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:13px}
+.field label{font-family:var(--data);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.field input[type=text]{
+  font-family:var(--ui);font-size:15px;color:var(--chrome);
+  background:#171b20;border:1px solid var(--edge);border-radius:6px;padding:9px 11px;
+}
+.field input:focus{outline:none;border-color:#3d454e}
+.check{display:flex;align-items:center;gap:9px;font-size:14px;margin-bottom:13px}
+.url{
+  font-family:var(--data);font-size:17px;color:#fff;
+  background:#0a0c0e;border:1px solid var(--edge);border-radius:8px;
+  padding:14px;text-align:center;word-break:break-all;user-select:all;
+}
+.hint{font-size:12px;color:var(--mute);line-height:1.5;margin-top:10px}
+.modeline{display:flex;gap:8px;margin-bottom:13px}
+.modeline button{
+  flex:1;padding:11px;font-family:var(--ui);font-size:13px;
+  color:var(--mute);background:#171b20;border:1px solid var(--edge);border-radius:7px;cursor:pointer;
+}
+.modeline button.is-on{color:#0a0c0e;background:var(--chrome);border-color:var(--chrome)}
+
+@media (max-width:760px){
+  /* phone: let the page scroll instead of crushing the panels to nothing */
+  body{height:auto;min-height:100vh;overflow-y:auto}
+  .stage{flex-direction:column;padding:10px;gap:10px;min-height:46vh}
+  .panel{min-height:150px}
+  .panel__score{font-size:clamp(52px,12vh,110px)}
+  .stage[data-state="win1"] .panel--1 .panel__score,
+  .stage[data-state="win2"] .panel--2 .panel__score{font-size:clamp(70px,16vh,150px)}
+  .bar__wordmark{display:none}
+  .row{flex-direction:column}
+  .group{padding:10px 12px;justify-content:space-between}
+  .undo{width:100%;min-height:44px}   /* thumb-sized on a phone */
+  /* no room to float over the panels on a phone: sit below them instead */
+  .clock{position:static;transform:none;margin:0 auto;width:min(17vh,116px)}
+  .modeline{flex-direction:column}
+}
+
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <img class="bar__logo" src="/logo.png" alt="">
+  <span class="bar__wordmark">breyn ring</span>
+  <input class="bar__title" id="title" value="Qrup mərhələsi" maxlength="60" aria-label="Mərhələ adı">
+  <div class="bar__tools">
+    <span class="dot" id="dot" title="Lövhə"></span>
+    <button class="icon" id="phoneBtn" title="Telefondan idarə">▣</button>
+    <button class="icon" id="setupBtn" title="Ayarlar">≡</button>
+  </div>
+</header>
+
+<main class="stage" id="stage" data-state="idle">
+  <section class="panel panel--1" id="panel1">
+    <h2 class="panel__name" id="name1">Komanda 1</h2>
+    <span class="panel__score" id="score1">0</span>
+    <span class="panel__reaction" id="react1"></span>
+    <span class="panel__tag" id="tag1">cavab haqqı yoxdur</span>
+  </section>
+  <section class="panel panel--2" id="panel2">
+    <h2 class="panel__name" id="name2">Komanda 2</h2>
+    <span class="panel__score" id="score2">0</span>
+    <span class="panel__reaction" id="react2"></span>
+    <span class="panel__tag" id="tag2">cavab haqqı yoxdur</span>
+  </section>
+
+  <div class="clock" id="clock">
+    <span class="clock__val"><span class="clock__num" id="clockNum">00</span><span class="clock__dec" id="clockDec">.0</span></span>
+  </div>
+</main>
+
+<div class="band">
+  <span class="band__text" id="bandText">Hazır</span>
+  <span class="band__sub" id="bandSub">lövhəni gözləyir</span>
+</div>
+
+<footer class="controls">
+  <div class="row">
+    <button class="btn btn--go" id="openBtn">Raundu aç</button>
+    <button class="btn btn--flat" id="contBtn" disabled>Davam et</button>
+    <button class="btn btn--flat" id="resetBtn">Yeni sual</button>
+    <div class="group">
+      <span class="group__label">Sualın dəyəri</span>
+      <div class="seg" id="values">
+        <button class="seg__btn" data-value="1">1</button>
+        <button class="seg__btn" data-value="2">2</button>
+        <button class="seg__btn" data-value="3">3</button>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <button class="award award--1" id="award1">
+      <span class="award__name">Komanda 1</span><span class="award__plus" id="plus1">+2</span>
+    </button>
+    <button class="undo" id="undo1" title="Komanda 1 xalını geri al">−</button>
+    <button class="award award--2" id="award2">
+      <span class="award__name">Komanda 2</span><span class="award__plus" id="plus2">+2</span>
+    </button>
+    <button class="undo" id="undo2" title="Komanda 2 xalını geri al">−</button>
+  </div>
+</footer>
+
+<dialog id="phoneDlg">
+  <h2>Telefondan idarə</h2>
+  <div class="url" id="lanUrl">…</div>
+  <p class="hint">Telefonu eyni Wi-Fi şəbəkəsinə qoş, bu ünvanı brauzerdə aç. Ekran və idarə düymələri sinxron işləyir.<br>
+  Şəbəkədəki hər kəs bu ünvanla idarə edə bilər — ictimai Wi-Fi-da açma.</p>
+</dialog>
+
+<dialog id="setupDlg">
+  <h2>Ayarlar</h2>
+  <div class="field">
+    <label for="in1">Komanda 1 adı (yaşıl düymə)</label>
+    <input type="text" id="in1" maxlength="24">
+  </div>
+  <div class="field">
+    <label for="in2">Komanda 2 adı (qırmızı düymə)</label>
+    <input type="text" id="in2" maxlength="24">
+  </div>
+  <div class="field"><label>Raund rejimi</label></div>
+  <div class="modeline">
+    <button data-mode="manual">Manual — basanda açılır</button>
+    <button data-mode="random">Tez random — 0.4–1.5 s</button>
+    <button data-mode="slow">Gec random — 4–5 s</button>
+  </div>
+  <label class="check"><input type="checkbox" id="soundOn" checked> Bu cihazda səs</label>
+  <div class="row">
+    <button class="btn btn--flat" id="zeroBtn">Xalları sıfırla</button>
+    <button class="btn btn--flat" id="closeSetup">Bağla</button>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const stage = $('stage'), bandText = $('bandText'), bandSub = $('bandSub');
+const panels = {1:$('panel1'), 2:$('panel2')};
+const names  = {1:$('name1'),  2:$('name2')};
+const scores = {1:$('score1'), 2:$('score2')};
+const tags   = {1:$('tag1'),   2:$('tag2')};
+const reacts = {1:$('react1'), 2:$('react2')};
+const awards = {1:$('award1'), 2:$('award2')};
+const plus   = {1:$('plus1'),  2:$('plus2')};
+const inputs = {1:$('in1'),    2:$('in2')};
+
+let state = null;
+let connected = false;
+let soundOn = localStorage.getItem('sound') !== '0';
+$('soundOn').checked = soundOn;
+
+/* ---- sound: generated, so there are no audio files to ship ---- */
+let ac = null;
+function audio(){
+  if(!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+  if(ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function voice(freq, dur, {type='sine', gain=.16, at=0, detune=0} = {}){
+  const c = audio(), t = c.currentTime + at;
+  const osc = c.createOscillator(), amp = c.createGain();
+  osc.type = type; osc.frequency.value = freq; osc.detune.value = detune;
+  amp.gain.setValueAtTime(gain, t);
+  amp.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  osc.connect(amp).connect(c.destination);
+  osc.start(t); osc.stop(t + dur + .02);
+}
+/* recorded cues, trimmed to CLIP seconds with a short fade so the cut isn't harsh.
+   Decoded up front: a buzzer signal can't wait for a file to load. */
+const CLIP = {gong: 0.625, buzz: 0.75};   // seconds of each recording to play
+const FADE = 0.06, PEAK = 0.9;
+const clips = {};
+
+/* Recorded files start when they start and are mastered at whatever level they
+   were mastered at. Measure both, so a half-second cut lands on actual sound
+   and the two cues come out equally loud. */
+function measure(buf){
+  const d = buf.getChannelData(0), sr = buf.sampleRate;
+  let start = 0, peak = 0;
+  for(let i = 0; i < d.length; i++){
+    const v = Math.abs(d[i]);
+    if(v > peak) peak = v;
+    if(!start && v > 0.02) start = Math.max(0, i / sr - 0.01);  // keep the attack
+  }
+  return {buf, offset: start, gain: peak > 0.001 ? Math.min(4, PEAK / peak) : 1};
+}
+
+async function loadClips(){
+  for(const name of ['gong','buzz']){
+    try{
+      const data = await (await fetch('/audio/' + name)).arrayBuffer();
+      clips[name] = measure(await audio().decodeAudioData(data));
+    }catch(e){ /* file missing or undecodable - the synth cue below covers it */ }
+  }
+}
+
+function clip(name){
+  const it = clips[name];
+  if(!it) return false;
+  const c = audio(), t = c.currentTime;
+  const len = Math.min(CLIP[name] ?? 0.5, it.buf.duration - it.offset);
+  const src = c.createBufferSource(), amp = c.createGain();
+  src.buffer = it.buf;
+  amp.gain.setValueAtTime(it.gain, t);
+  amp.gain.setValueAtTime(it.gain, t + Math.max(0, len - FADE));
+  amp.gain.linearRampToValueAtTime(.0001, t + len);
+  src.connect(amp).connect(c.destination);
+  src.start(t, it.offset);
+  src.stop(t + len);
+  return true;
+}
+
+const CUES = {
+  // the DONQ: recorded, or a struck bell if the file is missing
+  gong: () => clip('gong') || [110,220,331,442,553].forEach((f,i)=>
+          voice(f, 1.8 - i*.22, {gain:.2/(i+1), detune:i*4})),
+  // a buzz is a buzz: same sound whether it was in time or a false start
+  win:  () => clip('buzz') || voice(880,.28,{gain:.16}),
+  false:() => clip('buzz') || voice(150,.62,{type:'square',gain:.15}),
+  score:() => voice(1400,.09,{type:'triangle',gain:.09}),
+  timeout:() => { voice(300,.35,{type:'square',gain:.13}); voice(200,.5,{type:'square',gain:.13,at:.3}); },
+};
+const play = name => { if(soundOn && CUES[name]) CUES[name](); };
+
+/* ---- render ---- */
+/* idle, arming and armed read identically on purpose: the band must not tell
+   the players the round just opened. The operator reads it off the clock and
+   the buttons instead. */
+const WAITING = ['Sual gedir', 'düymələr izlənilir'];
+const BAND = {
+  idle:   WAITING,
+  arming: WAITING,
+  armed:  WAITING,
+  timeout:['Vaxt bitdi', 'düymələr bağlıdır — yeni sual'],
+};
+
+/* ---- clock ----
+   The server sends elapsed-at-that-instant plus whether it is running; the
+   page carries it forward locally, so no per-frame traffic and every screen
+   re-syncs on the next state message. */
+const clockNum = $('clockNum'), clockDec = $('clockDec');
+let clockBase = {ms:0, running:false, at:0}, clockLimit = 20000;
+
+function paintClock(){
+  const ms = Math.min(clockLimit, clockBase.running
+    ? clockBase.ms + (performance.now() - clockBase.at)
+    : clockBase.ms);
+  clockNum.textContent = String(Math.floor(ms/1000)).padStart(2,'0');
+  clockDec.textContent = '.' + Math.floor((ms % 1000)/100);
+}
+function tickClock(){
+  paintClock();
+  if(clockBase.running) requestAnimationFrame(tickClock);
+}
+
+const reactionText = ms =>
+  String(Math.floor(ms/1000)).padStart(2,'0') + '.' + String(ms % 1000).padStart(3,'0');
+
+function render(s){
+  const prev = state;
+  state = s;
+  stage.dataset.state = s.stage;
+  if(document.activeElement !== $('title')) $('title').value = s.title;
+
+  for(const t of [1,2]){
+    const team = s.teams[t];
+    names[t].textContent = team.name;
+    awards[t].querySelector('.award__name').textContent = team.name;
+    plus[t].textContent = '+' + s.questionValue;
+    if(document.activeElement !== inputs[t]) inputs[t].value = team.name;
+
+    if(scores[t].textContent !== String(team.score)){
+      scores[t].textContent = team.score;
+      scores[t].classList.remove('is-pop');
+      void scores[t].offsetWidth;           // restart the pop animation
+      scores[t].classList.add('is-pop');
+    }
+    panels[t].classList.toggle('is-locked', s.locked.includes(t));
+    tags[t].textContent = s.stage === 'win'+t ? 'cavab verir' : 'cavab haqqı yoxdur';
+
+    const ms = s.reactions[t];
+    reacts[t].textContent = ms === null ? '' : reactionText(ms);
+    reacts[t].classList.toggle('is-on', ms !== null);
+  }
+
+  clockLimit = s.timer.limitMs;
+  clockBase = {ms: s.timer.elapsedMs, running: s.timer.running, at: performance.now()};
+  tickClock();
+  // continue only makes sense while a team still has its one answer left
+  const winner = s.stage.startsWith('win') ? +s.stage.slice(3) : 0;
+  $('contBtn').disabled = !winner || s.locked.includes(winner === 1 ? 2 : 1);
+  // the operator's cue that the round is live, since the stage gives nothing away
+  $('openBtn').disabled = !connected || s.stage === 'arming' || s.stage === 'armed';
+
+  for(const b of $('values').children) b.classList.toggle('is-on', +b.dataset.value === s.questionValue);
+  for(const b of document.querySelectorAll('.modeline button')) b.classList.toggle('is-on', b.dataset.mode === s.mode);
+
+  if(BAND[s.stage]){
+    const [text, sub] = BAND[s.stage];
+    bandText.textContent = text;
+    // lock info is already visible on the panel, so showing it in every
+    // waiting stage changes nothing at the moment the gong sounds
+    bandSub.textContent = s.locked.length
+      ? 'kilidli: ' + s.locked.map(t => s.teams[t].name).join(', ')
+      : sub;
+  } else if(s.stage.startsWith('win')){
+    const t = +s.stage.slice(3), other = t === 1 ? 2 : 1;
+    bandText.textContent = s.teams[t].name;
+    bandSub.textContent = s.locked.includes(other)
+      ? 'son cavab haqqı — səhvdirsə sual bağlanır'
+      : 'cavab verir — doğrudursa ' + s.questionValue + ' xal';
+  } else if(s.stage.startsWith('false')){
+    const t = +s.stage.slice(5), other = t === 1 ? 2 : 1;
+    bandText.textContent = 'False start';
+    bandSub.textContent = s.teams[t].name + ' cavab haqqını itirdi — sual ' + s.teams[other].name + ' üçün';
+  }
+  if(prev) return;
+}
+
+function setConnected(on, port){
+  connected = on;
+  $('dot').dataset.on = on ? '1' : '0';
+  $('dot').title = on ? port + ' qoşuludur' : 'lövhə qoşulmayıb';
+  $('openBtn').disabled = $('resetBtn').disabled = !on;
+  if(!on) $('contBtn').disabled = true;
+  if(!on) bandSub.textContent = 'lövhə qoşulmayıb';
+}
+
+/* ---- server ---- */
+const post = (path, body={}) =>
+  fetch(path, {method:'POST', headers:{'Content-Type':'application/json'},
+               body:JSON.stringify(body)}).then(r=>r.json());
+
+new EventSource('/events').onmessage = e => {
+  const m = JSON.parse(e.data);
+  if(m.type === 'state')      render(m.state);
+  else if(m.type === 'cue')   play(m.name);
+  else if(m.type === 'conn')  setConnected(m.connected, m.port);
+  else if(m.type === 'error') bandSub.textContent = m.message;
+};
+
+/* ---- controls ---- */
+$('openBtn').onclick  = () => { audio(); post('/api/round/open'); };
+$('contBtn').onclick  = () => { audio(); post('/api/round/continue'); };
+$('resetBtn').onclick = () => post('/api/round/reset');
+for(const t of [1,2]){
+  awards[t].onclick = () => post('/api/award', {team:t, sign:1});
+  $('undo'+t).onclick = () => post('/api/award', {team:t, sign:-1});
+}
+for(const b of $('values').children)
+  b.onclick = () => post('/api/settings', {questionValue:+b.dataset.value});
+for(const b of document.querySelectorAll('.modeline button'))
+  b.onclick = () => post('/api/settings', {mode:b.dataset.mode});
+
+const push = (patch) => post('/api/settings', patch);
+$('title').oninput = e => push({title:e.target.value});
+for(const t of [1,2])
+  inputs[t].oninput = e => push({teams:{[t]:{name:e.target.value}}});
+
+$('zeroBtn').onclick = () => push({scores:{1:0, 2:0}});
+$('soundOn').onchange = e => {
+  soundOn = e.target.checked;
+  localStorage.setItem('sound', soundOn ? '1' : '0');
+  if(soundOn) play('score');
+};
+
+$('setupBtn').onclick  = () => $('setupDlg').showModal();
+$('closeSetup').onclick = () => $('setupDlg').close();
+$('phoneBtn').onclick  = async () => {
+  $('lanUrl').textContent = (await (await fetch('/api/info')).json()).url;
+  $('phoneDlg').showModal();
+};
+$('phoneDlg').onclick = e => { if(e.target === $('phoneDlg')) $('phoneDlg').close(); };
+
+loadClips();
+
+addEventListener('keydown', e => {
+  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
+  if(document.querySelector('dialog[open]')) return;
+  if(e.code === 'Space'){ e.preventDefault(); if(!$('openBtn').disabled) $('openBtn').click(); }
+  if(e.code === 'Enter'){ if(!$('contBtn').disabled) $('contBtn').click(); }
+  if(e.code === 'Escape'){ if(!$('resetBtn').disabled) $('resetBtn').click(); }
+  if(e.code === 'Digit1') awards[1].click();
+  if(e.code === 'Digit2') awards[2].click();
+});
+</script>
+</body>
+</html>
