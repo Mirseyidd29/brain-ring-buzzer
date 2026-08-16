@@ -290,19 +290,30 @@ class Game:
             return True
 
     def continue_round(self):
-        """Answer was wrong: lock that team out, hand the rest of the clock over."""
+        """Hand the round to the other team.
+
+        After a wrong answer: lock the team that answered and give away what is
+        left of the clock. After a false start: that team is already locked (the
+        board locked it too), the clock never started, so the other team gets the
+        full time to think.
+        """
         with self._lock:
-            if not self.state["stage"].startswith("win"):
+            stage = self.state["stage"]
+            if stage.startswith("win"):
+                team = int(stage[3:])
+            elif stage.startswith("false"):
+                team = int(stage[5:])
+            else:
                 return False
             if self.state["timer"]["elapsedMs"] >= ROUND_LIMIT_MS:
                 return False
-            team = int(self.state["stage"][3:])
             other = 2 if team == 1 else 1
             if other in self.state["locked"]:
                 return False    # both teams have used their one answer
-            self.board.send(f"LOCK{team}")
-            if team not in self.state["locked"]:
-                self.state["locked"].append(team)
+            if stage.startswith("win"):
+                self.board.send(f"LOCK{team}")
+                if team not in self.state["locked"]:
+                    self.state["locked"].append(team)
             self._arm()
             return True
 
@@ -562,6 +573,18 @@ def selftest():
     g.on_board({"type": "win", "team": 2, "micros": 500000})
     assert g.state["stage"] == "timeout" and g.state["reactions"]["2"] is None
     assert g.continue_round() is False                      # not a win stage
+
+    # a false start hands the round over too: the other team gets the full clock
+    g.reset_round()
+    g.on_board({"type": "false", "team": 1, "micros": 5})
+    assert g.state["stage"] == "false1" and g.state["locked"] == [1]
+    assert g.continue_round() is True
+    assert g.state["stage"] == "armed" and g.state["locked"] == [1]
+    assert g.state["timer"]["running"] is True
+    assert g.state["timer"]["elapsedMs"] == 0        # full time to think
+    g.on_board({"type": "win", "team": 2, "micros": 800000})
+    assert g.continue_round() is False               # team 1 already out
+    g._timer_stop()
 
     # opening a fresh attempt zeroes the clock but keeps false-start locks
     g.state["stage"], g.state["locked"] = "false2", [2]

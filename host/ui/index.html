@@ -600,9 +600,11 @@ function render(s){
   clockLimit = s.timer.limitMs;
   clockBase = {ms: s.timer.elapsedMs, running: s.timer.running, at: performance.now()};
   tickClock();
-  // continue only makes sense while a team still has its one answer left
-  const winner = s.stage.startsWith('win') ? +s.stage.slice(3) : 0;
-  $('contBtn').disabled = !winner || s.locked.includes(winner === 1 ? 2 : 1);
+  // hand the round over after a buzz or a false start, as long as the other
+  // team still has its one answer left
+  const done = s.stage.match(/^(?:win|false)([12])$/);
+  const t = done ? +done[1] : 0;
+  $('contBtn').disabled = !t || s.locked.includes(t === 1 ? 2 : 1);
   // the operator's cue that the round is live, since the stage gives nothing away
   $('openBtn').disabled = !connected || s.stage === 'arming' || s.stage === 'armed';
 
